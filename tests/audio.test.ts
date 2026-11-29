@@ -96,8 +96,10 @@ describe("CRUD administrativo de áudios", () => {
         idCategoria: cat.idCategoria,
         titulo: "Chuva da tarde",
         tituloOriginal: "Afternoon rain",
-        fonte: "Domínio público",
+        fonte: "https://example.com/audio",
         licenca: "CC0",
+        autor: "SignatureSoundsOrg",
+        creditos: "Slow_Memory_80BPM by SignatureSoundsOrg — Freesound",
       }))
       .attach("arquivo", arquivoMp3(), { filename: "chuva.mp3", contentType: "audio/mpeg" });
   }
@@ -161,7 +163,9 @@ describe("CRUD administrativo de áudios", () => {
     expect(listagem.body.audios).toHaveLength(1);
     expect(Object.keys(listagem.body.audios[0]).sort()).toEqual([
       "arquivo",
+      "autor",
       "categoria",
+      "creditos",
       "descricao",
       "fonte",
       "icone",
@@ -182,8 +186,10 @@ describe("CRUD administrativo de áudios", () => {
       titulo: "Chuva da tarde",
       tituloOriginal: "Afternoon rain",
       categoria: "Natureza",
-      fonte: "Domínio público",
+      fonte: "https://example.com/audio",
       licenca: "CC0",
+      autor: "SignatureSoundsOrg",
+      creditos: "Slow_Memory_80BPM by SignatureSoundsOrg — Freesound",
       icone: null,
     });
     expect(consulta.body.audio).not.toHaveProperty("arquivoPublicId");
@@ -201,14 +207,29 @@ describe("CRUD administrativo de áudios", () => {
       icone: "cloud-rain",
     });
 
+    const metadados = await request(app)
+      .patch(`/audios/${idAudio}`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ autor: "Novo autor", creditos: "Crédito atualizado", licenca: "Licença personalizada", fonte: "https://example.com/audio" });
+    expect(metadados.status).toBe(200);
+    expect(metadados.body.audio).toMatchObject({
+      autor: "Novo autor", creditos: "Crédito atualizado", licenca: "Licença personalizada", fonte: "https://example.com/audio",
+    });
+
+    const fonteInvalida = await request(app)
+      .patch(`/audios/${idAudio}`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ fonte: "javascript:alert(1)" });
+    expect(fonteInvalida.status).toBe(400);
+
     const consultaAtualizada = await request(app).get(`/audios/${idAudio}`);
     expect(consultaAtualizada.body.audio.icone).toBe("cloud-rain");
     expect(consultaAtualizada.body.audio).toMatchObject({
       titulo: "Chuva noturna",
       tituloOriginal: "Afternoon rain",
       categoria: "Natureza",
-      fonte: "Domínio público",
-      licenca: "CC0",
+      fonte: "https://example.com/audio",
+      licenca: "Licença personalizada",
     });
 
     const limparIcone = await request(app)
@@ -264,7 +285,7 @@ describe("CRUD administrativo de áudios", () => {
         categoria: "NATUREZA",
         titulo: "Vento",
         tituloOriginal: "Wind",
-        fonte: "Domínio público",
+        fonte: "https://example.com/audio",
         licenca: "CC0",
         icone: "wind",
       }))
@@ -282,6 +303,20 @@ describe("CRUD administrativo de áudios", () => {
     expect(consulta.body.audio.icone).toBe("wind");
   });
 
+  it("aceita cadastro compatível sem metadados opcionais e mantém título legado", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    configurarUpload();
+    const categoria = await prisma.categoria.findFirst({ where: { tipo: "AUDIO" } });
+    const resposta = await request(app)
+      .post("/audios")
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .field("metadados", JSON.stringify({ idCategoria: categoria?.idCategoria, titulo: "Som básico" }))
+      .attach("arquivo", arquivoMp3(), { filename: "som.mp3", contentType: "audio/mpeg" });
+
+    expect(resposta.status).toBe(201);
+    expect(resposta.body.audio).toMatchObject({ titulo: "Som básico", tituloOriginal: "Som básico", fonte: null, licenca: null, autor: null, creditos: null, icone: null });
+  });
+
   it("rejeita identificadores de ícone inválidos ou longos demais", async () => {
     const admin = await criarUsuario(Perfil.ADMIN);
     const upload = vi.spyOn(cloudinary.uploader, "upload");
@@ -289,7 +324,7 @@ describe("CRUD administrativo de áudios", () => {
       categoria: "NATUREZA",
       titulo: "Som",
       tituloOriginal: "Sound",
-      fonte: "Teste",
+      fonte: "https://example.com/audio",
       licenca: "CC0",
     };
 
@@ -315,7 +350,7 @@ describe("CRUD administrativo de áudios", () => {
         categoria: "AMBIENTE",
         titulo: "Som",
         tituloOriginal: "Sound",
-        fonte: "Teste",
+        fonte: "https://example.com/audio",
         licenca: "Teste",
       }))
       .attach("arquivo", Buffer.from("não é áudio"), { filename: "som.txt", contentType: "text/plain" });

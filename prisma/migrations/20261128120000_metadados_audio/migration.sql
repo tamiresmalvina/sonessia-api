@@ -1,0 +1,5 @@
+ALTER TABLE "Audio"
+  ALTER COLUMN "fonte" DROP NOT NULL,
+  ALTER COLUMN "licenca" DROP NOT NULL,
+  ADD COLUMN "autor" TEXT,
+  ADD COLUMN "creditos" TEXT;

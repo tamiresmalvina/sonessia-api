@@ -44,8 +44,10 @@ interface AudioBanco {
   arquivoPublicId?: string | null;
   titulo: string;
   tituloOriginal: string;
-  fonte: string;
-  licenca: string;
+  fonte: string | null;
+  licenca: string | null;
+  autor?: string | null;
+  creditos?: string | null;
   idUsuario?: string;
 }
 
@@ -102,6 +104,8 @@ export function dtoComposicaoAudio(item: ItemComposicaoBanco) {
     tituloOriginal: item.audio.tituloOriginal,
     fonte: item.audio.fonte,
     licenca: item.audio.licenca,
+    autor: item.audio.autor ?? null,
+    creditos: item.audio.creditos ?? null,
   };
 
   return {
@@ -114,6 +118,8 @@ export function dtoComposicaoAudio(item: ItemComposicaoBanco) {
     descricao: item.audio.descricao,
     fonte: item.audio.fonte,
     licenca: item.audio.licenca,
+    autor: item.audio.autor ?? null,
+    creditos: item.audio.creditos ?? null,
     audio: metadadosPublicosAudio,
   };
 }

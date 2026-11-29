@@ -181,9 +181,12 @@ model Audio {
   arquivo         String
   arquivoPublicId String?
   titulo          String
+  // Mantido durante a transição para clientes frontend em produção.
   tituloOriginal  String
-  fonte           String
-  licenca         String
+  fonte           String?
+  licenca         String?
+  autor           String?
+  creditos        String?
 
   usuario   Usuario   @relation(fields: [idUsuario], references: [id])
   categoria Categoria @relation(fields: [idCategoria], references: [idCategoria])

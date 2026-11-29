@@ -115,8 +115,10 @@ function dtoAudio(audio: {
   arquivoPublicId?: string | null;
   titulo: string;
   tituloOriginal: string;
-  fonte: string;
-  licenca: string;
+  fonte: string | null;
+  licenca: string | null;
+  autor: string | null;
+  creditos: string | null;
 }) {
   const nomeCategoria =
     typeof audio.categoria === "object" && audio.categoria !== null
@@ -130,9 +132,12 @@ function dtoAudio(audio: {
     categoria: nomeCategoria,
     arquivo: audio.arquivo,
     titulo: audio.titulo,
-    tituloOriginal: audio.tituloOriginal,
+    // Contrato temporário para o frontend em produção durante expand/contract.
+    tituloOriginal: audio.tituloOriginal || audio.titulo,
     fonte: audio.fonte,
     licenca: audio.licenca,
+    autor: audio.autor,
+    creditos: audio.creditos,
   };
 }
 
@@ -231,9 +236,11 @@ export async function criarAudio(
         icone: metadados.icone ?? null,
         idCategoria,
         titulo: metadados.titulo,
-        tituloOriginal: metadados.tituloOriginal,
-        fonte: metadados.fonte,
-        licenca: metadados.licenca,
+        tituloOriginal: metadados.tituloOriginal ?? metadados.titulo,
+        fonte: metadados.fonte ?? null,
+        licenca: metadados.licenca ?? null,
+        autor: metadados.autor ?? null,
+        creditos: metadados.creditos ?? null,
         arquivo: remoto.arquivo,
         arquivoPublicId: remoto.publicId,
         idUsuario,
@@ -262,7 +269,7 @@ export async function obterAudio(idAudio: string) {
 }
 
 export async function atualizarAudio(idAudio: string, dados: unknown) {
-  await obterAudioExistente(idAudio);
+  const atual = await obterAudioExistente(idAudio);
   const entrada: EntradaAtualizarAudio = schemaAtualizarAudio.parse(dados);
   const alteracao: Prisma.AudioUncheckedUpdateInput = {};
   if (entrada.descricao !== undefined) alteracao.descricao = entrada.descricao;
@@ -271,9 +278,11 @@ export async function atualizarAudio(idAudio: string, dados: unknown) {
     alteracao.idCategoria = await resolverCategoriaAudio(entrada.idCategoria, entrada.categoria);
   }
   if (entrada.titulo !== undefined) alteracao.titulo = entrada.titulo;
-  if (entrada.tituloOriginal !== undefined) alteracao.tituloOriginal = entrada.tituloOriginal;
+  if (entrada.tituloOriginal !== undefined) alteracao.tituloOriginal = entrada.tituloOriginal ?? atual.titulo;
   if (entrada.fonte !== undefined) alteracao.fonte = entrada.fonte;
   if (entrada.licenca !== undefined) alteracao.licenca = entrada.licenca;
+  if (entrada.autor !== undefined) alteracao.autor = entrada.autor;
+  if (entrada.creditos !== undefined) alteracao.creditos = entrada.creditos;
   const audio = await prisma.audio.update({
     where: { idAudio },
     data: alteracao,

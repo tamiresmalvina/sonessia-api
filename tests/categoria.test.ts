@@ -112,7 +112,7 @@ describe("CRUD administrativo de categorias", () => {
         titulo: "Áudio de teste",
         tituloOriginal: "Test audio",
         arquivo: "https://example.test/audio.mp3",
-        fonte: "Teste",
+        fonte: "https://example.com/audio",
         licenca: "CC0",
       },
     });
@@ -267,7 +267,7 @@ describe("CRUD administrativo de categorias", () => {
     const metadata = {
       titulo: "Novo áudio",
       tituloOriginal: "New audio",
-      fonte: "Teste",
+      fonte: "https://example.com/audio",
       licenca: "CC0",
     };
 

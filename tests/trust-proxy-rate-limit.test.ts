@@ -74,6 +74,8 @@ describe("Trust proxy e identificação do IP", () => {
       JWT_ACCESS_SECRET: "segredo-local-de-teste",
       JWT_ISSUER: "sonessia-api",
       JWT_AUDIENCE: "sonessia-web",
+      EMAIL_PROVIDER: "mailpit",
+      EMAIL_FROM: "nao-responda@sonessia.com.br",
     };
     expect(validarAmbiente({ ...base, TRUST_PROXY_MODE: "direct" }).TRUST_PROXY_MODE).toBe("direct");
     expect(validarAmbiente({ ...base, TRUST_PROXY_MODE: "render" }).TRUST_PROXY_MODE).toBe("render");

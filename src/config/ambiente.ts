@@ -92,21 +92,48 @@ const schemaAmbiente = z
     ACCESS_TOKEN_TTL: z.string().trim().default("15m"),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(7),
     TRUST_PROXY_MODE: z.enum(["direct", "render"]).default("direct"),
-    EMAIL_PROVIDER: z.enum(["ethereal", "mailpit", "gmail"]).default("ethereal"),
+    EMAIL_PROVIDER: z.enum(["mailpit", "resend", "mock"]).optional(),
     EMAIL_FROM: z.preprocess(normalizarOpcional, z.string().trim().email().optional()),
-    SMTP_HOST: z.string().trim().min(1).default("smtp.gmail.com"),
-    SMTP_PORT: z.coerce.number().int().positive().default(587),
-    SMTP_USER: z.preprocess(normalizarOpcional, z.string().trim().email().optional()),
-    SMTP_PASS: z.preprocess(normalizarOpcional, z.string().min(1).optional()),
     MAILPIT_HOST: z.string().default("localhost"),
     MAILPIT_PORT: z.coerce.number().int().positive().default(1025),
+    RESEND_API_KEY: z.preprocess(normalizarOpcional, z.string().trim().min(1).optional()),
     CLOUDINARY_CLOUD_NAME: campoCredencialCloudinary,
     CLOUDINARY_API_KEY: campoCredencialCloudinary,
     CLOUDINARY_API_SECRET: campoCredencialCloudinary,
   })
   .superRefine((dados, ctx) => {
     const isProducao = dados.NODE_ENV === "production";
+    const provedorEsperado = dados.NODE_ENV === "production"
+      ? "resend"
+      : dados.NODE_ENV === "development"
+        ? "mailpit"
+        : "mock";
+    const provedor = dados.EMAIL_PROVIDER ?? provedorEsperado;
     const ttlAcesso = ttlAcessoEmSegundos(dados.ACCESS_TOKEN_TTL);
+
+    if (provedor !== provedorEsperado) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["EMAIL_PROVIDER"],
+        message: `deve ser ${provedorEsperado} em ambiente ${dados.NODE_ENV}`,
+      });
+    }
+
+    if (dados.NODE_ENV !== "test" && !dados.EMAIL_FROM) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["EMAIL_FROM"],
+        message: "é obrigatório em desenvolvimento e produção",
+      });
+    }
+
+    if (isProducao && !dados.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["RESEND_API_KEY"],
+        message: "é obrigatória quando EMAIL_PROVIDER=resend",
+      });
+    }
 
     if (ttlAcesso === undefined || ttlAcesso < TTL_ACESSO_MINIMO_SEGUNDOS || ttlAcesso > TTL_ACESSO_MAXIMO_SEGUNDOS) {
       ctx.addIssue({
@@ -125,44 +152,6 @@ const schemaAmbiente = z
         path: ["REFRESH_TOKEN_TTL_DAYS"],
         message: "deve ser um número inteiro entre 1 e 90 dias",
       });
-    }
-
-    if (dados.EMAIL_PROVIDER === "gmail") {
-      if (!dados.EMAIL_FROM) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["EMAIL_FROM"],
-          message: "é obrigatório quando EMAIL_PROVIDER=gmail",
-        });
-      }
-      if (dados.SMTP_HOST.toLowerCase() !== "smtp.gmail.com") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SMTP_HOST"],
-          message: "deve ser smtp.gmail.com quando EMAIL_PROVIDER=gmail",
-        });
-      }
-      if (dados.SMTP_PORT !== 587) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SMTP_PORT"],
-          message: "deve ser 587 quando EMAIL_PROVIDER=gmail",
-        });
-      }
-      if (!dados.SMTP_USER) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SMTP_USER"],
-          message: "é obrigatório quando EMAIL_PROVIDER=gmail",
-        });
-      }
-      if (!dados.SMTP_PASS || dados.SMTP_PASS.replace(/\s/g, "").length !== 16) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["SMTP_PASS"],
-          message: "deve ser uma senha de aplicativo do Google com 16 caracteres",
-        });
-      }
     }
 
     if (isProducao) {
@@ -241,7 +230,10 @@ const schemaAmbiente = z
     }
   });
 
-export type Ambiente = z.infer<typeof schemaAmbiente>;
+type AmbienteValidado = z.infer<typeof schemaAmbiente>;
+export type Ambiente = Omit<AmbienteValidado, "EMAIL_PROVIDER"> & {
+  EMAIL_PROVIDER: "mailpit" | "resend" | "mock";
+};
 
 export function validarAmbiente(dados: Record<string, unknown> = process.env): Ambiente {
   const resultado = schemaAmbiente.safeParse(dados);
@@ -267,7 +259,15 @@ export function validarAmbiente(dados: Record<string, unknown> = process.env): A
     );
   }
 
-  return resultado.data;
+  const dadosValidados = resultado.data;
+  return {
+    ...dadosValidados,
+    EMAIL_PROVIDER: dadosValidados.EMAIL_PROVIDER ?? (dadosValidados.NODE_ENV === "production"
+      ? "resend"
+      : dadosValidados.NODE_ENV === "development"
+        ? "mailpit"
+        : "mock"),
+  };
 }
 
 export const ambiente = validarAmbiente();

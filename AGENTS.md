@@ -29,9 +29,9 @@ Estrutura principal: `src/routes`, `src/controllers`, `src/services`, `src/schem
 
 ## E-mail e serviços externos
 
-O transporte atual permite Ethereal, Mailpit e Gmail SMTP por configuração. Não envie e-mail real durante testes sem autorização. Render Free bloqueia SMTP convencional nas portas 25, 465 e 587; a escolha de um transporte HTTPS para produção continua pendente. Não invente um provedor nem altere templates ou fluxos de negócio ao trocar transporte.
+Desenvolvimento usa exclusivamente Mailpit por SMTP/Nodemailer (`EMAIL_PROVIDER=mailpit`, `MAILPIT_HOST=localhost`, `MAILPIT_PORT=1025`). Inicie o executável `mailpit` diretamente no terminal; por padrão, SMTP fica em `localhost:1025` e a interface em `http://localhost:8025`. Encerre com `Ctrl+C`. Produção usa exclusivamente Resend via API HTTPS (`EMAIL_PROVIDER=resend`, `EMAIL_FROM` e `RESEND_API_KEY` no ambiente do serviço). Testes usam `EMAIL_PROVIDER=mock`, interceptadores ou injeção de dependências; nunca envie mensagens reais pela suíte.
 
-Cloudinary e SMTP dependem de credenciais externas. Nunca exponha esses valores nem inclua-os em mensagens de erro.
+Não use Gmail SMTP nem Ethereal. Nunca registre credenciais, tokens, conteúdo de mensagens ou dados pessoais desnecessários. Não inclua segredos em erros, testes, exemplos ou respostas HTTP.
 
 ## Comandos deste repositório
 

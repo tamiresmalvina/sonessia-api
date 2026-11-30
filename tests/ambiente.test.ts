@@ -12,12 +12,15 @@ const dadosValidosDesenvolvimento = {
   JWT_AUDIENCE: "sonessia-web",
   ACCESS_TOKEN_TTL: "15m",
   REFRESH_TOKEN_TTL_DAYS: "7",
-  EMAIL_PROVIDER: "ethereal",
+  EMAIL_PROVIDER: "mailpit",
+  EMAIL_FROM: "nao-responda@sonessia.com.br",
 };
 
 const dadosValidosProducao = {
   ...dadosValidosDesenvolvimento,
   NODE_ENV: "production",
+  EMAIL_PROVIDER: "resend",
+  RESEND_API_KEY: "test-resend-key",
   FRONTEND_ORIGIN: "https://app.sonessia.com",
   JWT_ACCESS_SECRET: crypto.randomBytes(32).toString("base64url"),
   JWT_ISSUER: "https://api.sonessia.com",
@@ -41,13 +44,18 @@ describe("Validação das variáveis de ambiente", () => {
   it.each(["development", "test", "production"])("aceita NODE_ENV=%s quando declarado", (nodeEnv) => {
     const dados = nodeEnv === "production"
       ? { ...dadosValidosProducao }
-      : { ...dadosValidosDesenvolvimento, NODE_ENV: nodeEnv };
+      : { ...dadosValidosDesenvolvimento, NODE_ENV: nodeEnv, EMAIL_PROVIDER: nodeEnv === "test" ? "mock" : "mailpit" };
 
     expect(validarAmbiente(dados).NODE_ENV).toBe(nodeEnv);
   });
 
   it.each(["development", "test"])("preserva segredos locais não fortes em %s", (nodeEnv) => {
-    const dados = { ...dadosValidosDesenvolvimento, NODE_ENV: nodeEnv, JWT_ACCESS_SECRET: "local" };
+    const dados = {
+      ...dadosValidosDesenvolvimento,
+      NODE_ENV: nodeEnv,
+      EMAIL_PROVIDER: nodeEnv === "test" ? "mock" : "mailpit",
+      JWT_ACCESS_SECRET: "local",
+    };
     expect(validarAmbiente(dados).JWT_ACCESS_SECRET).toBe("local");
   });
 
@@ -141,9 +149,26 @@ describe("Validação das variáveis de ambiente", () => {
       delete desenvolvimento.FRONTEND_ORIGIN;
       expect(validarAmbiente(desenvolvimento).FRONTEND_ORIGIN).toBeUndefined();
 
-      const teste = { ...desenvolvimento, NODE_ENV: "test" };
+      const teste = { ...desenvolvimento, NODE_ENV: "test", EMAIL_PROVIDER: "mock" };
       expect(validarAmbiente(teste).NODE_ENV).toBe("test");
     });
+  });
+
+  it("selects mock for tests and rejects provider/environment mismatches", () => {
+    expect(validarAmbiente({ ...dadosValidosDesenvolvimento, NODE_ENV: "test", EMAIL_PROVIDER: undefined }).EMAIL_PROVIDER)
+      .toBe("mock");
+    for (const provider of ["gmail", "ethereal", "resend"]) {
+      expect(() => validarAmbiente({ ...dadosValidosDesenvolvimento, EMAIL_PROVIDER: provider })).toThrowError(/EMAIL_PROVIDER/);
+    }
+    for (const provider of ["gmail", "ethereal", "mailpit", "mock"]) {
+      expect(() => validarAmbiente({ ...dadosValidosProducao, EMAIL_PROVIDER: provider })).toThrowError(/EMAIL_PROVIDER/);
+    }
+  });
+
+  it("requires Resend credentials and sender in production", () => {
+    expect(() => validarAmbiente({ ...dadosValidosProducao, RESEND_API_KEY: undefined })).toThrowError(/RESEND_API_KEY/);
+    expect(() => validarAmbiente({ ...dadosValidosProducao, EMAIL_FROM: undefined })).toThrowError(/EMAIL_FROM/);
+    expect(validarAmbiente({ ...dadosValidosProducao, EMAIL_PROVIDER: undefined }).EMAIL_PROVIDER).toBe("resend");
   });
 
   describe("TTL dos tokens", () => {

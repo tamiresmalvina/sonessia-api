@@ -82,9 +82,9 @@ Variáveis relacionadas no código e exemplo:
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_DAYS` | Expiração de tokens; têm padrões validados. |
 | `TRUST_PROXY_MODE` | `direct` ou `render`; padrão `direct`. |
 | `FRONTEND_ORIGIN` | Origem exata para CORS e validação de origem. |
-| `EMAIL_PROVIDER`, `EMAIL_FROM` | Seleção do transporte e remetente. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Gmail SMTP quando selecionado. |
-| `MAILPIT_HOST`, `MAILPIT_PORT` | Transporte Mailpit local. |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` | Mailpit local ou Resend em produção; remetente. |
+| `MAILPIT_HOST`, `MAILPIT_PORT` | SMTP do Mailpit em desenvolvimento; padrões `localhost:1025`. |
+| `RESEND_API_KEY` | Credencial Resend somente no ambiente de produção; nunca versionar. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Credenciais de mídia. |
 | `TEST_DATABASE_URL`, `PRISMA_TEST` | Seleção/isolamento de banco de teste em utilitários/configuração quando aplicável. |
 
@@ -92,9 +92,11 @@ O `.env.example` contém nomes e placeholders; nunca copie secrets reais para do
 
 ## E-mail
 
-O transporte é selecionado por `EMAIL_PROVIDER`: Ethereal, Mailpit ou Gmail SMTP. Mailpit/Ethereal destinam-se a desenvolvimento/testes; Gmail SMTP está implementado e foi testado localmente conforme o histórico informado. A senha de Gmail deve ser uma senha de aplicativo, nunca a senha normal.
+A seleção validada de provedor é restrita ao ambiente: desenvolvimento usa Mailpit com Nodemailer em SMTP (`localhost:1025`, salvo configuração), produção usa o SDK oficial Resend via API HTTPS, e testes usam `mock`/interceptadores sem conexão externa. Se `EMAIL_PROVIDER` estiver ausente, o código escolhe Mailpit em desenvolvimento, Resend em produção e mock em testes; configurações incompatíveis são rejeitadas na inicialização.
 
-O provedor real para hospedagem ainda está pendente. O Gmail atual usa SMTP/587 e Render Free bloqueia SMTP convencional nessa porta. A próxima decisão é selecionar um provedor de envio por API HTTPS com opção gratuita adequada e sem domínio próprio. A troca futura deve ficar isolada no transporte, preservando templates, tokens, links e fluxos de negócio. Não há fallback automático entre provedores.
+Desenvolvimento requer `EMAIL_FROM` e pode definir `MAILPIT_HOST`/`MAILPIT_PORT`. Inicie o Mailpit executando `mailpit` diretamente no terminal. Seus padrões são SMTP em `localhost:1025` e interface web em `http://localhost:8025`; encerre o processo com `Ctrl+C`. Produção requer `EMAIL_PROVIDER=resend`, `EMAIL_FROM` (somente o endereço) e `RESEND_API_KEY`. O cabeçalho `from` acrescenta o nome Sonessia.
+
+Os templates e fluxos de cadastro/verificação, recuperação, alteração de e-mail, exclusão e reativação permanecem na utilidade de e-mail. O Resend confirma aceitação da solicitação, não entrega na caixa postal. Erros explícitos retornam falha; exceções de comunicação sem confirmação retornam estado incerto. Não existe fallback automático entre provedores.
 
 ## Hospedagem planejada e limitações
 

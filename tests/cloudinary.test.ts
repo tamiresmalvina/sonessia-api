@@ -20,7 +20,8 @@ describe("Configuração e Validação do Cloudinary (src/config/cloudinary.ts e
     JWT_AUDIENCE: "sonessia-web",
     ACCESS_TOKEN_TTL: "15m",
     REFRESH_TOKEN_TTL_DAYS: "7",
-    EMAIL_PROVIDER: "ethereal",
+    EMAIL_PROVIDER: "mailpit",
+    EMAIL_FROM: "nao-responda@sonessia.com.br",
   };
 
   afterEach(() => {
@@ -44,6 +45,7 @@ describe("Configuração e Validação do Cloudinary (src/config/cloudinary.ts e
       const config = validarAmbiente({
         ...baseAmbienteValido,
         NODE_ENV: "test",
+        EMAIL_PROVIDER: "mock",
       });
 
       expect(config.CLOUDINARY_CLOUD_NAME).toBeUndefined();
@@ -90,6 +92,8 @@ describe("Configuração e Validação do Cloudinary (src/config/cloudinary.ts e
       const config = validarAmbiente({
         ...baseAmbienteValido,
         NODE_ENV: "production",
+        EMAIL_PROVIDER: "resend",
+        RESEND_API_KEY: "test-resend-key",
         CLOUDINARY_CLOUD_NAME: "prod-cloud",
         CLOUDINARY_API_KEY: "prod-key-999",
         CLOUDINARY_API_SECRET: "prod-secret-888",

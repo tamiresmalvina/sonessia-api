@@ -18,8 +18,6 @@ Não marque serviços hospedados como criados ou configurados apenas porque o c�
 - [x] Validar variáveis de ambiente, exigir `NODE_ENV`, reforçar configuração JWT e validar `FRONTEND_ORIGIN` e TTLs.
 - [x] Configurar os modos `direct`/`render` para seleção de IP e documentar rate limiting em memória.
 - [x] Aplicar Helmet e cabeçalhos de segurança na API; HSTS somente em produção. CSP permanece fora da API JSON.
-- [x] Implementar configuração de e-mail Ethereal, Mailpit e Gmail SMTP, preservando templates e fluxos atuais.
-- [x] Registrar que Gmail SMTP foi testado localmente com sucesso, conforme resultado informado na etapa anterior. Isso não valida envio pelo Render Free.
 - [x] Atualizar dependências do frontend para resolver o advisory anteriormente reportado de ESLint/minimatch; a árvore instalada resolve `minimatch@11.0.9`, acima da versão corrigida `11.0.1`.
 - [x] Executar auditorias de dependências nas etapas anteriores. Nesta revisão, `npm audit` não conseguiu consultar o registry; backend mantém o advisory Effect/Prisma descrito abaixo e a árvore completa de ambos aguarda nova consulta online.
 - [x] Auditar segurança pré-deploy e registrar limitações de autenticação cross-site, planos gratuitos, pooling e dependências.
@@ -38,17 +36,22 @@ Não marque serviços hospedados como criados ou configurados apenas porque o c�
 - [x] Revisar os diffs dos dois repositórios, separar arquivos de aplicação/documentação relacionados e preservar o trabalho local; comandos de commit ficam preparados para execução manual.
 - [x] Revisar `.gitignore`, status e arquivos candidatos ao commit. `.env` está ignorado em ambos os repositórios; a varredura documental não encontrou padrões comuns de segredo. Fazer a última conferência local antes de `git add`; nunca registrar valores secretos.
 
+### Migração de e-mail (implementação local)
+
+- [x] Separar Mailpit em desenvolvimento, Resend em produção e mocks/interceptadores em testes.
+- [x] Preservar templates, contratos e fluxos existentes; remover Gmail/Ethereal do transporte.
+- [x] Documentar o Mailpit iniciado diretamente no terminal, sem Docker, com SMTP em `localhost:1025` e interface em `http://localhost:8025`.
+- [ ] Configurar `EMAIL_PROVIDER=resend`, `EMAIL_FROM` e `RESEND_API_KEY` no Render; testar envio controlado antes do deploy.
+- [x] Rodar testes, typecheck e build locais após a migração; registrar resultados da implementação.
+
 ## Fase 2 — Serviços, configuração e decisões técnicas
 
-- [ ] **Bloqueado por decisão — e-mail de produção:** escolher um provedor que ofereça envio por API HTTPS, opção gratuita adequada, sem exigir domínio próprio. Render Free bloqueia SMTP convencional; Gmail SMTP na porta 587 não é utilizável nesse plano.
-- [ ] Implementar somente o transporte do provedor escolhido, preservando templates, contratos e fluxos atuais de confirmação, recuperação, alteração de e-mail e notificações; criar mocks/testes sem envio real.
 - [ ] **Não verificável aqui — Neon:** confirmar no painel se o projeto Neon foi criado e definir branch, região, limites, pooling e backup. Nenhum estado de conta pode ser confirmado apenas pelos arquivos locais.
 - [ ] Confirmar a estratégia de conexão para Prisma 7: URL pooled para runtime e conexão direta para migrations, se aplicável à configuração efetiva do Prisma/Neon. Hoje `DATABASE_URL` é a configuração visível comum; não há variável separada de URL direta no exemplo.
 - [ ] Planejar a primeira migration em banco vazio/staging, revisar SQL e procedimento de backup/rollback. Não executar migration remota nesta fase documental.
 - [ ] **Não verificável aqui — Render:** confirmar se o serviço foi criado e configurar build `npm run build`, start `npm start`, health check `/status`, `PORT` e secrets no painel.
 - [ ] Configurar `TRUST_PROXY_MODE=render` no ambiente Render e validar em staging o cabeçalho de IP usado pela implementação; o padrão do código é `direct` e `.env.example` local mantém `direct`.
 - [ ] Configurar `FRONTEND_ORIGIN` com a origem publicada exata e validar preflight/CORS com credentials.
-- [ ] Configurar o provedor HTTPS de e-mail quando escolhido; não manter Ethereal/Mailpit como transporte de produção.
 - [ ] **Não verificável aqui — Vercel:** confirmar no painel configuração do projeto estático, build `npm run build`, diretório `dist` e variável pública `VITE_API_URL` apontando para a API. O repositório contém `vercel.json` com fallback SPA para `index.html`.
 - [ ] Verificar comportamento de refresh de rotas do `BrowserRouter` no domínio Vercel publicado.
 

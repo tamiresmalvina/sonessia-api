@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
+import { Resend } from "resend";
 import { ambiente } from "../config/ambiente.js";
 
 export interface ParametrosEnvioCodigo {
@@ -67,7 +68,13 @@ let interceptadorExclusaoContaTeste:
 let interceptadorReativacaoContaTeste:
   | ((parametros: ParametrosEmailReativacaoConta) => Promise<ResultadoEnvioEmail>)
   | null = null;
-let forcarExecucaoEtherealEmTestes = false;
+type PayloadEmail = { from: string; to: string; subject: string; text: string; html: string };
+type ResultadoClienteResend = { data: { id: string } | null; error: unknown | null };
+type ClienteResendTeste = (payload: PayloadEmail) => Promise<ResultadoClienteResend>;
+type FactoryResendTeste = (apiKey: string) => Resend;
+let clienteResendTeste: ClienteResendTeste | null = null;
+let factoryResendTeste: FactoryResendTeste | null = null;
+let clienteResend: Resend | null = null;
 
 export function definirInterceptadorEmailTeste(
   fn: ((parametros: ParametrosEnvioCodigo) => Promise<ResultadoEnvioEmail>) | null
@@ -109,14 +116,19 @@ export function definirInterceptadorReativacaoContaTeste(
   interceptadorReativacaoContaTeste = fn;
 }
 
-export function definirForcarExecucaoEtherealEmTestes(forcar: boolean): void {
-  forcarExecucaoEtherealEmTestes = forcar;
+export function definirClienteResendParaTestes(fn: ClienteResendTeste | null): void {
+  clienteResendTeste = fn;
 }
 
-export function resetarTransportadorEthereal(): void {
+export function definirFactoryResendParaTestes(factory: FactoryResendTeste | null): void {
+  factoryResendTeste = factory;
+}
+
+export function resetarTransportadorEmail(): void {
   transportadorCustomizado = null;
   transportadorPadrao = null;
   provedorPadraoInstanciado = null;
+  clienteResend = null;
 }
 
 function escaparHtml(texto: string): string {
@@ -141,26 +153,41 @@ export async function obterTransportador(): Promise<Transporter> {
     return transportadorPadrao;
   }
 
-  if (ambiente.EMAIL_PROVIDER === "gmail") {
-    transportadorPadrao = nodemailer.createTransport({
-      host: ambiente.SMTP_HOST,
-      port: ambiente.SMTP_PORT,
-      secure: false,
-      requireTLS: true,
-      auth: {
-        user: ambiente.SMTP_USER,
-        pass: ambiente.SMTP_PASS?.replace(/\s/g, ""),
-      },
-    });
-    provedorPadraoInstanciado = "gmail";
-    return transportadorPadrao;
+  if (ambiente.NODE_ENV === "test") {
+    throw new Error("Nenhum transporte real pode ser inicializado em testes.");
   }
 
-  if (ambiente.NODE_ENV === "production") {
-    const nomeProvedor = ambiente.EMAIL_PROVIDER === "mailpit" ? "Mailpit" : "Ethereal";
-    throw new Error(
-      `O provedor ${nomeProvedor} não é permitido em ambiente de produção. Configure um transporte de e-mail de produção.`
-    );
+  if (ambiente.NODE_ENV === "production" && ambiente.EMAIL_PROVIDER === "resend") {
+    const enviarViaResend = async (opcoes: PayloadEmail) => {
+      try {
+        let resultado: ResultadoClienteResend;
+        if (clienteResendTeste) {
+          resultado = await clienteResendTeste(opcoes);
+        } else {
+          clienteResend ??= factoryResendTeste
+            ? factoryResendTeste(ambiente.RESEND_API_KEY!)
+            : new Resend(ambiente.RESEND_API_KEY!);
+          resultado = await clienteResend.emails.send(opcoes);
+        }
+        if (resultado.error) throw new ErroApiResend("RESEND_API_REJEITOU_ENVIO");
+        if (!resultado.data?.id) throw new ErroComunicacaoResend();
+        return {
+          messageId: resultado.data.id,
+          accepted: [opcoes.to],
+          rejected: [],
+          response: "250 Resend API accepted",
+        };
+      } catch (erro) {
+        if (erro instanceof ErroApiResend || erro instanceof ErroComunicacaoResend) throw erro;
+        throw new ErroComunicacaoResend();
+      }
+    };
+    transportadorPadrao = {
+      options: {},
+      sendMail: enviarViaResend,
+    } as unknown as Transporter;
+    provedorPadraoInstanciado = "resend";
+    return transportadorPadrao;
   }
 
   if (ambiente.EMAIL_PROVIDER === "mailpit") {
@@ -174,26 +201,31 @@ export async function obterTransportador(): Promise<Transporter> {
     return transportadorPadrao;
   }
 
-  // Ethereal como provedor padrão de desenvolvimento
-  const contaTeste = await nodemailer.createTestAccount();
-  transportadorPadrao = nodemailer.createTransport({
-    host: contaTeste.smtp.host,
-    port: contaTeste.smtp.port,
-    secure: contaTeste.smtp.secure,
-    auth: {
-      user: contaTeste.user,
-      pass: contaTeste.pass,
-    },
-  });
-  provedorPadraoInstanciado = "ethereal";
-
-  return transportadorPadrao;
+  throw new Error("SMTP transport is only available for Mailpit in development.");
 }
 
 function obterRemetenteEmail(): string {
-  return ambiente.EMAIL_FROM
-    ? `"Sonessia" <${ambiente.EMAIL_FROM}>`
-    : '"Sonessia" <nao-responda@sonessia.com>';
+  return `Sonessia <${ambiente.EMAIL_FROM}>`;
+}
+
+function resultadoEnvioSimuladoTeste(id: string): ResultadoEnvioEmail {
+  return { sucesso: true, status: "ENVIADO", mensagemId: id };
+}
+
+class ErroApiResend extends Error {}
+class ErroComunicacaoResend extends Error {}
+
+function envioIncerto(erro: unknown): boolean {
+  if (erro instanceof ErroComunicacaoResend) return true;
+  if (erro instanceof ErroApiResend) return false;
+  const mensagem = erro instanceof Error ? erro.message : String(erro);
+  return /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagem);
+}
+
+function motivoErroEnvio(erro: unknown): string {
+  if (erro instanceof ErroApiResend) return "RESEND_API_REJEITOU_ENVIO";
+  if (erro instanceof ErroComunicacaoResend) return "RESEND_SEM_CONFIRMACAO";
+  return envioIncerto(erro) ? "TIMEOUT_RESPOSTA_SERVIDOR" : "ERRO_DISPARO_SMTP";
 }
 
 export async function enviarEmailVerificacao(
@@ -204,47 +236,16 @@ export async function enviarEmailVerificacao(
     return await interceptadorTeste(parametros);
   }
 
-  // Em ambiente de teste sem forçar execução do provedor Ethereal, simula sucesso sem chamadas de rede
-  if (ambiente.NODE_ENV === "test" && (!forcarExecucaoEtherealEmTestes || ambiente.EMAIL_PROVIDER === "gmail")) {
-    return {
-      sucesso: true,
-      status: "ENVIADO",
-      mensagemId: "mock-test-id",
-    };
-  }
+  if (ambiente.NODE_ENV === "test") return resultadoEnvioSimuladoTeste("mock-test-id");
 
-  // Em ambiente de produção, impede expressamente o uso de Ethereal e Mailpit
-  if (ambiente.NODE_ENV === "production" && !transportadorCustomizado && ambiente.EMAIL_PROVIDER !== "gmail") {
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      `[ERRO_EMAIL_PRODUCAO]: O provedor ${ehMailpit ? "Mailpit" : "Ethereal"} não é permitido em ambiente de produção.`
-    );
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: ehMailpit ? "MAILPIT_NAO_PERMITIDO_EM_PRODUCAO" : "ETHEREAL_NAO_PERMITIDO_EM_PRODUCAO",
-    };
-  }
+
 
   let transportador: Transporter;
   try {
     transportador = await obterTransportador();
   } catch (erro) {
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      ambiente.EMAIL_PROVIDER === "gmail"
-        ? "[ERRO_GMAIL_SMTP_INICIALIZACAO]: Não foi possível inicializar o transporte Gmail SMTP."
-        : ehMailpit
-          ? "[ERRO_MAILPIT_INICIALIZACAO]: Não foi possível inicializar o transporte Mailpit."
-          : "[ERRO_ETHEREAL_CONTA]: Não foi possível inicializar a conta Ethereal."
-    );
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: ambiente.EMAIL_PROVIDER === "gmail"
-        ? "FALHA_INICIALIZACAO_GMAIL_SMTP"
-        : ehMailpit ? "FALHA_INICIALIZACAO_MAILPIT" : "FALHA_INICIALIZACAO_ETHEREAL",
-    };
+    console.error("[ERRO_TRANSPORTE_EMAIL]: Could not initialize configured transport.");
+    return { sucesso: false, status: "FALHA_ENVIO", motivo: "FALHA_INICIALIZACAO_TRANSPORTE" };
   }
 
   // Rejeição estrita de jsonTransport: nunca deve ser considerado envio bem-sucedido
@@ -319,12 +320,8 @@ export async function enviarEmailVerificacao(
       };
     }
 
-    const urlTeste = nodemailer.getTestMessageUrl(info);
-    const previewUrl = urlTeste ? urlTeste : undefined;
-
-    if (previewUrl && ambiente.NODE_ENV === "development") {
-      console.log(`[E-mail Ethereal enviado]: Pré-visualização disponível em: ${previewUrl}`);
-    } else if (ambiente.EMAIL_PROVIDER === "mailpit" && ambiente.NODE_ENV === "development") {
+    const previewUrl = undefined;
+    if (ambiente.EMAIL_PROVIDER === "mailpit" && ambiente.NODE_ENV === "development") {
       console.log("[E-mail Mailpit enviado]: Visualização disponível na interface do Mailpit.");
     }
 
@@ -335,18 +332,14 @@ export async function enviarEmailVerificacao(
       previewUrl,
     };
   } catch (erro) {
-    const mensagemErro = erro instanceof Error ? erro.message : String(erro);
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      `[ERRO_ENVIO_EMAIL]: Falha ao disparar o e-mail pelo ${ambiente.EMAIL_PROVIDER === "gmail" ? "Gmail SMTP" : ehMailpit ? "Mailpit" : "Ethereal"}.`
-    );
+    console.error(`[ERRO_ENVIO_EMAIL]: Falha no transporte ${ambiente.EMAIL_PROVIDER}.`);
 
     // Se o erro ocorreu durante o diálogo após conexão iniciada, o resultado pode ser incerto
-    const ehTimeout = /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagemErro);
+    const ehTimeout = envioIncerto(erro);
     return {
       sucesso: false,
       status: ehTimeout ? "INCERTO" : "FALHA_ENVIO",
-      motivo: ehTimeout ? "TIMEOUT_RESPOSTA_SERVIDOR" : "ERRO_DISPARO_SMTP",
+      motivo: motivoErroEnvio(erro),
     };
   }
 }
@@ -359,47 +352,16 @@ export async function enviarEmailRecuperacaoSenha(
     return await interceptadorRecuperacaoTeste(parametros);
   }
 
-  // Em ambiente de teste sem forçar execução do provedor Ethereal, simula sucesso sem chamadas de rede
-  if (ambiente.NODE_ENV === "test" && (!forcarExecucaoEtherealEmTestes || ambiente.EMAIL_PROVIDER === "gmail")) {
-    return {
-      sucesso: true,
-      status: "ENVIADO",
-      mensagemId: "mock-test-recuperacao-id",
-    };
-  }
+  if (ambiente.NODE_ENV === "test") return resultadoEnvioSimuladoTeste("mock-test-recuperacao-id");
 
-  // Em ambiente de produção, impede expressamente o uso de Ethereal e Mailpit
-  if (ambiente.NODE_ENV === "production" && !transportadorCustomizado && ambiente.EMAIL_PROVIDER !== "gmail") {
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      `[ERRO_EMAIL_PRODUCAO]: O provedor ${ehMailpit ? "Mailpit" : "Ethereal"} não é permitido em ambiente de produção.`
-    );
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: ehMailpit ? "MAILPIT_NAO_PERMITIDO_EM_PRODUCAO" : "ETHEREAL_NAO_PERMITIDO_EM_PRODUCAO",
-    };
-  }
+
 
   let transportador: Transporter;
   try {
     transportador = await obterTransportador();
   } catch (erro) {
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      ambiente.EMAIL_PROVIDER === "gmail"
-        ? "[ERRO_GMAIL_SMTP_INICIALIZACAO]: Não foi possível inicializar o transporte Gmail SMTP."
-        : ehMailpit
-          ? "[ERRO_MAILPIT_INICIALIZACAO]: Não foi possível inicializar o transporte Mailpit."
-          : "[ERRO_ETHEREAL_CONTA]: Não foi possível inicializar a conta Ethereal."
-    );
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: ambiente.EMAIL_PROVIDER === "gmail"
-        ? "FALHA_INICIALIZACAO_GMAIL_SMTP"
-        : ehMailpit ? "FALHA_INICIALIZACAO_MAILPIT" : "FALHA_INICIALIZACAO_ETHEREAL",
-    };
+    console.error("[ERRO_TRANSPORTE_EMAIL]: Could not initialize configured transport.");
+    return { sucesso: false, status: "FALHA_ENVIO", motivo: "FALHA_INICIALIZACAO_TRANSPORTE" };
   }
 
   // Rejeição estrita de jsonTransport: nunca deve ser considerado envio bem-sucedido
@@ -479,12 +441,8 @@ export async function enviarEmailRecuperacaoSenha(
       };
     }
 
-    const urlTeste = nodemailer.getTestMessageUrl(info);
-    const previewUrl = urlTeste ? urlTeste : undefined;
-
-    if (previewUrl && ambiente.NODE_ENV === "development") {
-      console.log(`[E-mail Ethereal enviado]: Pré-visualização disponível em: ${previewUrl}`);
-    } else if (ambiente.EMAIL_PROVIDER === "mailpit" && ambiente.NODE_ENV === "development") {
+    const previewUrl = undefined;
+    if (ambiente.EMAIL_PROVIDER === "mailpit" && ambiente.NODE_ENV === "development") {
       console.log("[E-mail Mailpit enviado]: Visualização disponível na interface do Mailpit.");
     }
 
@@ -495,17 +453,13 @@ export async function enviarEmailRecuperacaoSenha(
       previewUrl,
     };
   } catch (erro) {
-    const mensagemErro = erro instanceof Error ? erro.message : String(erro);
-    const ehMailpit = ambiente.EMAIL_PROVIDER === "mailpit";
-    console.error(
-      `[ERRO_ENVIO_EMAIL]: Falha ao disparar o e-mail pelo ${ambiente.EMAIL_PROVIDER === "gmail" ? "Gmail SMTP" : ehMailpit ? "Mailpit" : "Ethereal"}.`
-    );
+    console.error(`[ERRO_ENVIO_EMAIL]: Falha no transporte ${ambiente.EMAIL_PROVIDER}.`);
 
-    const ehTimeout = /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagemErro);
+    const ehTimeout = envioIncerto(erro);
     return {
       sucesso: false,
       status: ehTimeout ? "INCERTO" : "FALHA_ENVIO",
-      motivo: ehTimeout ? "TIMEOUT_RESPOSTA_SERVIDOR" : "ERRO_DISPARO_SMTP",
+      motivo: motivoErroEnvio(erro),
     };
   }
 }
@@ -517,21 +471,9 @@ export async function enviarEmailConfirmacaoAlteracaoEmail(
     return await interceptadorAlteracaoEmailTeste(parametros);
   }
 
-  if (ambiente.NODE_ENV === "test" && (!forcarExecucaoEtherealEmTestes || ambiente.EMAIL_PROVIDER === "gmail")) {
-    return {
-      sucesso: true,
-      status: "ENVIADO",
-      mensagemId: "mock-test-alteracao-email-id",
-    };
-  }
+  if (ambiente.NODE_ENV === "test") return resultadoEnvioSimuladoTeste("mock-test-alteracao-email-id");
 
-  if (ambiente.NODE_ENV === "production" && !transportadorCustomizado && ambiente.EMAIL_PROVIDER !== "gmail") {
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: "PROVEDOR_NAO_PERMITIDO_EM_PRODUCAO",
-    };
-  }
+
 
   let transportador: Transporter;
   try {
@@ -636,16 +578,11 @@ export async function enviarEmailConfirmacaoAlteracaoEmail(
       mensagemId: info.messageId,
     };
   } catch (erro) {
-    const mensagemErro = erro instanceof Error ? erro.message : String(erro);
     console.error("[ERRO_ENVIO_ALTERACAO_EMAIL]: Falha ao enviar e-mail de confirmação.");
     return {
       sucesso: false,
-      status: /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagemErro)
-        ? "INCERTO"
-        : "FALHA_ENVIO",
-      motivo: /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagemErro)
-        ? "TIMEOUT_RESPOSTA_SERVIDOR"
-        : "ERRO_DISPARO_SMTP",
+      status: envioIncerto(erro) ? "INCERTO" : "FALHA_ENVIO",
+      motivo: motivoErroEnvio(erro),
     };
   }
 }
@@ -657,21 +594,9 @@ export async function enviarNotificacaoAlteracaoEmailConcluida(
     return await interceptadorNotificacaoAlteracaoEmailTeste(parametros);
   }
 
-  if (ambiente.NODE_ENV === "test" && (!forcarExecucaoEtherealEmTestes || ambiente.EMAIL_PROVIDER === "gmail")) {
-    return {
-      sucesso: true,
-      status: "ENVIADO",
-      mensagemId: "mock-test-notificacao-alteracao-email-id",
-    };
-  }
+  if (ambiente.NODE_ENV === "test") return resultadoEnvioSimuladoTeste("mock-test-notificacao-alteracao-email-id");
 
-  if (ambiente.NODE_ENV === "production" && !transportadorCustomizado && ambiente.EMAIL_PROVIDER !== "gmail") {
-    return {
-      sucesso: false,
-      status: "FALHA_ENVIO",
-      motivo: "PROVEDOR_NAO_PERMITIDO_EM_PRODUCAO",
-    };
-  }
+
 
   let transportador: Transporter;
   try {
@@ -755,15 +680,14 @@ export async function enviarNotificacaoAlteracaoEmailConcluida(
       mensagemId: info.messageId,
     };
   } catch (erro) {
-    const mensagemErro = erro instanceof Error ? erro.message : String(erro);
-    const ehTimeout = /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagemErro);
+    const ehTimeout = envioIncerto(erro);
     console.error(
       "[ERRO_ENVIO_NOTIFICACAO_ALTERACAO_EMAIL]: Falha ao enviar notificação."
     );
     return {
       sucesso: false,
       status: ehTimeout ? "INCERTO" : "FALHA_ENVIO",
-      motivo: ehTimeout ? "TIMEOUT_RESPOSTA_SERVIDOR" : "ERRO_DISPARO_SMTP",
+      motivo: motivoErroEnvio(erro),
     };
   }
 }
@@ -774,12 +698,7 @@ async function enviarEmailConta(
   texto: string,
   html: string
 ): Promise<ResultadoEnvioEmail> {
-  if (ambiente.NODE_ENV === "test" && (!forcarExecucaoEtherealEmTestes || ambiente.EMAIL_PROVIDER === "gmail")) {
-    return { sucesso: true, status: "ENVIADO", mensagemId: "mock-test-conta-id" };
-  }
-  if (ambiente.NODE_ENV === "production" && !transportadorCustomizado && ambiente.EMAIL_PROVIDER !== "gmail") {
-    return { sucesso: false, status: "FALHA_ENVIO", motivo: "PROVEDOR_NAO_PERMITIDO_EM_PRODUCAO" };
-  }
+  if (ambiente.NODE_ENV === "test") return resultadoEnvioSimuladoTeste("mock-test-conta-id");
 
   let transportador: Transporter;
   try {
@@ -813,11 +732,10 @@ async function enviarEmailConta(
     }
     return { sucesso: true, status: "ENVIADO", mensagemId: info.messageId };
   } catch (erro) {
-    const mensagem = erro instanceof Error ? erro.message : String(erro);
     return {
       sucesso: false,
-      status: /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagem) ? "INCERTO" : "FALHA_ENVIO",
-      motivo: /timeout|timed out|ETIMEDOUT|ESOCKET/i.test(mensagem) ? "TIMEOUT_RESPOSTA_SERVIDOR" : "ERRO_DISPARO_SMTP",
+      status: envioIncerto(erro) ? "INCERTO" : "FALHA_ENVIO",
+      motivo: motivoErroEnvio(erro),
     };
   }
 }

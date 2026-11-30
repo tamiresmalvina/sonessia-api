@@ -8,12 +8,11 @@ import { Perfil, StatusSessao } from "../generated/prisma/enums.js";
 import { ambiente } from "../src/config/ambiente.js";
 import { emitirTokenAcesso } from "../src/utils/jwt.util.js";
 import {
-  definirForcarExecucaoEtherealEmTestes,
   definirInterceptadorAlteracaoEmailTeste,
   definirInterceptadorNotificacaoAlteracaoEmailTeste,
   definirTransportadorCustomizado,
   enviarEmailConfirmacaoAlteracaoEmail,
-  resetarTransportadorEthereal,
+  resetarTransportadorEmail,
   type ParametrosEnvioConfirmacaoAlteracaoEmail,
 } from "../src/utils/email.util.js";
 import { gerarHashSenha } from "../src/utils/senha.util.js";
@@ -59,9 +58,8 @@ describe("Alteração segura do próprio e-mail", () => {
   afterEach(async () => {
     definirInterceptadorAlteracaoEmailTeste(null);
     definirInterceptadorNotificacaoAlteracaoEmailTeste(null);
-    definirForcarExecucaoEtherealEmTestes(false);
     definirTransportadorCustomizado(null);
-    resetarTransportadorEthereal();
+    resetarTransportadorEmail();
     vi.restoreAllMocks();
     await prisma.usuario.deleteMany({
       where: { email: { startsWith: prefixoTeste } },
@@ -1200,9 +1198,11 @@ describe("Alteração segura do próprio e-mail", () => {
 
   it("envia por transporte SMTP somente para o destinatário e trata confirmação explícita", async () => {
     const provedorOriginal = ambiente.EMAIL_PROVIDER;
-    (ambiente as Record<string, unknown>).EMAIL_PROVIDER = "ethereal";
+    const nodeEnvOriginal = ambiente.NODE_ENV;
+    (ambiente as Record<string, unknown>).NODE_ENV = "development";
+    (ambiente as Record<string, unknown>).EMAIL_PROVIDER = "mailpit";
     definirInterceptadorAlteracaoEmailTeste(null);
-    definirForcarExecucaoEtherealEmTestes(true);
+    definirTransportadorCustomizado(null);
     const enviarMensagem = vi.fn(async (_opcoes: SendMailOptions) => ({
       messageId: "mailpit-mock-id",
       accepted: ["destino@teste.com"],
@@ -1238,6 +1238,7 @@ describe("Alteração segura do próprio e-mail", () => {
       expect(mensagem?.html).toContain("&lt;script&gt;");
     } finally {
       (ambiente as Record<string, unknown>).EMAIL_PROVIDER = provedorOriginal;
+      (ambiente as Record<string, unknown>).NODE_ENV = nodeEnvOriginal;
     }
   });
 });

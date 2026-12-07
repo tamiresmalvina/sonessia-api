@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OPCOES_LICENCA_AUDIO } from "./audio.schema.js";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -8,6 +9,25 @@ const textoObrigatorio = (campo: string, maximo: number) =>
     .trim()
     .min(1, `${campo} é obrigatório.`)
     .max(maximo, `${campo} deve ter no máximo ${maximo} caracteres.`);
+
+const textoOpcional = (maximo: number) => z.union([
+  z.string().trim().max(maximo).transform((valor) => valor || null),
+  z.null(),
+]).optional();
+
+const licencaImagemOpcional = z.union([z.enum(OPCOES_LICENCA_AUDIO), z.null()]).optional();
+
+const fonteImagemOpcional = textoOpcional(2048).superRefine((fonte, ctx) => {
+  if (fonte == null) return;
+  let url: URL;
+  try { url = new URL(fonte); } catch {
+    ctx.addIssue({ code: "custom", message: "A fonte da imagem deve ser uma URL HTTP ou HTTPS válida." });
+    return;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    ctx.addIssue({ code: "custom", message: "A fonte da imagem deve ser uma URL HTTP ou HTTPS válida." });
+  }
+});
 
 export const itemComposicaoAudioSchema = z
   .object({
@@ -76,10 +96,9 @@ export const schemaCriarAmbientePreConfigurado = z
     idCategoria: z.string().trim().regex(UUID_REGEX, "O identificador da categoria é inválido."),
     publicado: z.boolean().optional().default(false),
     imagem: textoObrigatorio("A imagem", 2048).optional().nullable(),
-    autorImagem: textoObrigatorio("O autor da imagem", 255).optional().nullable(),
-    tituloOriginalImagem: textoObrigatorio("O título original da imagem", 255).optional().nullable(),
-    fonteImagem: textoObrigatorio("A fonte da imagem", 255).optional().nullable(),
-    licencaImagem: textoObrigatorio("A licença da imagem", 255).optional().nullable(),
+    autorImagem: textoOpcional(255),
+    fonteImagem: fonteImagemOpcional,
+    licencaImagem: licencaImagemOpcional,
     audios: z
       .array(itemComposicaoAudioSchema)
       .min(1, "O ambiente deve conter ao menos um áudio.")
@@ -105,10 +124,9 @@ export const schemaAtualizarAmbientePreConfigurado = z
       .optional(),
     publicado: z.boolean().optional(),
     imagem: z.union([textoObrigatorio("A imagem", 2048), z.null()]).optional(),
-    autorImagem: z.union([textoObrigatorio("O autor da imagem", 255), z.null()]).optional(),
-    tituloOriginalImagem: z.union([textoObrigatorio("O título original da imagem", 255), z.null()]).optional(),
-    fonteImagem: z.union([textoObrigatorio("A fonte da imagem", 255), z.null()]).optional(),
-    licencaImagem: z.union([textoObrigatorio("A licença da imagem", 255), z.null()]).optional(),
+    autorImagem: textoOpcional(255),
+    fonteImagem: fonteImagemOpcional,
+    licencaImagem: licencaImagemOpcional,
     audios: z
       .array(itemComposicaoAudioSchema)
       .min(1, "O ambiente deve conter ao menos um áudio.")

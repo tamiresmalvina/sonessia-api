@@ -80,7 +80,6 @@ export interface AmbienteBanco {
   imagem: string | null;
   imagemPublicId?: string | null;
   autorImagem: string | null;
-  tituloOriginalImagem: string | null;
   fonteImagem: string | null;
   licencaImagem: string | null;
   dataCriacao: Date;
@@ -135,7 +134,6 @@ export function dtoAmbiente(ambiente: AmbienteBanco) {
     publicado: ambiente.publicado,
     imagem: ambiente.imagem,
     autorImagem: ambiente.autorImagem,
-    tituloOriginalImagem: ambiente.tituloOriginalImagem,
     fonteImagem: ambiente.fonteImagem,
     licencaImagem: ambiente.licencaImagem,
     dataCriacao: ambiente.dataCriacao,
@@ -574,7 +572,6 @@ export async function criarAmbientePreConfigurado(
           imagem: imagemRemota?.imagem ?? dados.imagem ?? null,
           imagemPublicId: imagemRemota?.imagemPublicId ?? null,
           autorImagem: dados.autorImagem ?? null,
-          tituloOriginalImagem: dados.tituloOriginalImagem ?? null,
           fonteImagem: dados.fonteImagem ?? null,
           licencaImagem: dados.licencaImagem ?? null,
         },
@@ -738,7 +735,6 @@ export async function atualizarAmbientePreConfigurado(
         if (dados.imagem === null) alteracao.imagemPublicId = null;
       }
       if (dados.autorImagem !== undefined) alteracao.autorImagem = dados.autorImagem;
-      if (dados.tituloOriginalImagem !== undefined) alteracao.tituloOriginalImagem = dados.tituloOriginalImagem;
       if (dados.fonteImagem !== undefined) alteracao.fonteImagem = dados.fonteImagem;
       if (dados.licencaImagem !== undefined) alteracao.licencaImagem = dados.licencaImagem;
 

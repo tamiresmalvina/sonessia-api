@@ -1,5 +1,18 @@
 import { z } from "zod";
 
+// Opções apresentadas no cadastro de áudio e compartilhadas pelos créditos de imagem.
+export const OPCOES_LICENCA_AUDIO = [
+  "CC0 1.0",
+  "CC BY 4.0",
+  "CC BY-SA 4.0",
+  "CC BY-NC 4.0",
+  "CC BY-NC-SA 4.0",
+  "CC BY-ND 4.0",
+  "CC BY-NC-ND 4.0",
+  "Licença comercial / própria",
+  "Outra",
+] as const;
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const textoObrigatorio = (campo: string, maximo: number) =>

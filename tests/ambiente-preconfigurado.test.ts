@@ -229,7 +229,7 @@ describe("Ambientes sonoros pré-configurados e catálogo público (US02 e US08)
           nome: "Chuva Visual",
           idCategoria: await idCategoriaAmbiente("Relaxamento"),
           autorImagem: "Autor",
-          licencaImagem: "CC0",
+          licencaImagem: "CC0 1.0",
           audios: [{ idAudio: audio.idAudio, volume: 55 }],
         }))
         .attach("imagem", criarPng(), {
@@ -834,6 +834,78 @@ describe("Ambientes sonoros pré-configurados e catálogo público (US02 e US08)
 
       // Limpeza da coleção criada
       await prisma.colecao.delete({ where: { idColecao: colecao.idColecao } });
+    });
+  });
+
+  describe("Créditos da imagem de capa", () => {
+    it("permite cadastro sem créditos e cadastro completo, omitindo o título removido na resposta", async () => {
+      const admin = await criarUsuario(Perfil.ADMIN);
+      const audio = await criarAudio(admin.id, "Áudio créditos capa");
+      const base = {
+        idCategoria: await idCategoriaAmbiente("Relaxamento"),
+        audios: [{ idAudio: audio.idAudio, volume: 50 }],
+      };
+      const semCreditos = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ ...base, nome: "Capa sem créditos" });
+      expect(semCreditos.status).toBe(201);
+      expect(semCreditos.body.ambiente).toMatchObject({ autorImagem: null, fonteImagem: null, licencaImagem: null });
+      expect(semCreditos.body.ambiente).not.toHaveProperty("tituloOriginalImagem");
+
+      const completo = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({
+          ...base,
+          nome: "Capa com créditos",
+          autorImagem: "Autora da imagem",
+          fonteImagem: "https://example.com/imagem-original",
+          licencaImagem: "CC BY-SA 4.0",
+        });
+      expect(completo.status).toBe(201);
+      expect(completo.body.ambiente).toMatchObject({
+        autorImagem: "Autora da imagem",
+        fonteImagem: "https://example.com/imagem-original",
+        licencaImagem: "CC BY-SA 4.0",
+      });
+      expect(completo.body.ambiente).not.toHaveProperty("tituloOriginalImagem");
+
+      const atualizacao = await request(app)
+        .patch(`/ambientes-sonoros/pre-configurados/${completo.body.ambiente.idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ fonteImagem: "https://example.com/outra-pagina", licencaImagem: "Outra" });
+      expect(atualizacao.status).toBe(200);
+      expect(atualizacao.body.ambiente.fonteImagem).toBe("https://example.com/outra-pagina");
+      expect(atualizacao.body.ambiente.licencaImagem).toBe("Outra");
+      expect(atualizacao.body.ambiente).not.toHaveProperty("tituloOriginalImagem");
+    });
+
+    it("rejeita licenças fora das opções e fontes que não sejam URLs HTTP(S)", async () => {
+      const admin = await criarUsuario(Perfil.ADMIN);
+      const audio = await criarAudio(admin.id, "Áudio créditos inválidos");
+      const payload = {
+        nome: "Capa inválida",
+        idCategoria: await idCategoriaAmbiente("Relaxamento"),
+        audios: [{ idAudio: audio.idAudio, volume: 50 }],
+      };
+      const licencaInvalida = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ ...payload, licencaImagem: "Licença inventada" });
+      expect(licencaInvalida.status).toBe(400);
+
+      const fonteInvalida = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ ...payload, fonteImagem: "ftp://example.com/imagem" });
+      expect(fonteInvalida.status).toBe(400);
+
+      const tituloRemovido = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ ...payload, tituloOriginalImagem: "Título antigo" });
+      expect(tituloRemovido.status).toBe(400);
     });
   });
 

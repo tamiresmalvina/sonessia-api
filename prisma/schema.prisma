@@ -155,7 +155,6 @@ model AmbienteSonoro {
   imagem               String?
   imagemPublicId       String?
   autorImagem          String?
-  tituloOriginalImagem String?
   fonteImagem          String?
   licencaImagem        String?
   dataCriacao          DateTime   @default(now())

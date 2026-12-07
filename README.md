@@ -1,19 +1,14 @@
- <table align="center" border="0">
-  <tr>
-    <td valign="middle"><img src="assets/sonessia-logo.svg" width="50" height="50" alt="Logo Sonessia"></td>
-    <td valign="middle"><h1>Sonessia</h1></td>
-  </tr>
-</table>
+# SONESSIA API
 
-<p align="center">Crie e reproduza ambientes sonoros personalizados para acompanhar diferentes momentos do dia.</p>
+<p align="center">Repositório do backend da Sonessia, responsável pela API que processa as operações da plataforma e persiste seus dados.</p>
 
 <p align="center">
   <a href="https://sonessia.com.br/">Acessar a plataforma</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/tamiresmalvina/sonessia-frontend">Conhecer o frontend</a>
+  &nbsp;
+  <img src="assets/sonessia-logo.svg" width="25" alt="Sonessia" valign="middle">
+  &nbsp;
+  <a href="https://github.com/tamiresmalvina/sonessia-frontend">Acessar o frontend</a>
 </p>
-
-Este repositório apresenta o backend da Sonessia: a API responsável por processar as operações da plataforma e persistir seus dados.
 
 ## Sobre o projeto
 

@@ -324,12 +324,10 @@ export async function substituirArquivoAudio(idAudio: string, arquivoDesconhecid
 
 export async function excluirAudio(idAudio: string) {
   const audio = await obterAudioExistente(idAudio);
-  const associacoes = await prisma.ambienteSonoroAudio.count({ where: { idAudio } });
-  if (associacoes > 0) {
-    throw new AppError(409, "AUDIO_POSSUI_ASSOCIACOES", "O áudio está associado a um ambiente sonoro e não pode ser excluído.");
-  }
-
-  await prisma.audio.delete({ where: { idAudio } });
+  await prisma.$transaction(async (tx) => {
+    await tx.ambienteSonoroAudio.deleteMany({ where: { idAudio } });
+    await tx.audio.delete({ where: { idAudio } });
+  });
   let limpezaRemotaPendente = false;
   if (audio.arquivoPublicId) {
     try {

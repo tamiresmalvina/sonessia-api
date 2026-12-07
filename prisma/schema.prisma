@@ -213,7 +213,7 @@ model AmbienteSonoroAudio {
   volume           Int
 
   ambienteSonoro AmbienteSonoro @relation(fields: [idAmbienteSonoro], references: [idAmbienteSonoro])
-  audio          Audio          @relation(fields: [idAudio], references: [idAudio])
+  audio          Audio          @relation(fields: [idAudio], references: [idAudio], onDelete: Cascade)
 
   @@id([idAmbienteSonoro, idAudio])
 }

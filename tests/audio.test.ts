@@ -31,6 +31,7 @@ describe("CRUD administrativo de áudios", () => {
       select: { id: true },
     });
     const idsUsuarios = usuarios.map((usuario) => usuario.id);
+    await prisma.ambienteSonoro.deleteMany({ where: { idUsuario: { in: idsUsuarios } } });
     await prisma.ambienteSonoroAudio.deleteMany({
       where: { audio: { idUsuario: { in: idsUsuarios } } },
     });
@@ -250,6 +251,35 @@ describe("CRUD administrativo de áudios", () => {
       .set("Authorization", `Bearer ${token(admin)}`);
     expect(exclusao.status).toBe(200);
     expect(await prisma.audio.count({ where: { idAudio } })).toBe(0);
+  });
+
+  it("exclui áudio associado e mantém o ambiente salvo com composição vazia", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    configurarUpload();
+    configurarRemocao();
+    const criacao = await enviarCriacao(token(admin));
+    const idAudio = criacao.body.audio.idAudio as string;
+    const ambiente = await prisma.ambienteSonoro.create({
+      data: {
+        idUsuario: admin.id,
+        nome: "Ambiente com áudio removido",
+        origem: "personalizado",
+        publicado: false,
+        audios: { create: { idAudio, volume: 50 } },
+      },
+    });
+
+    const exclusao = await request(app)
+      .delete(`/audios/${idAudio}`)
+      .set("Authorization", `Bearer ${token(admin)}`);
+    const consulta = await request(app)
+      .get(`/ambientes-sonoros/${ambiente.idAmbienteSonoro}`)
+      .set("Authorization", `Bearer ${token(admin)}`);
+
+    expect(exclusao.status).toBe(200);
+    expect(await prisma.ambienteSonoroAudio.count({ where: { idAudio } })).toBe(0);
+    expect(consulta.status).toBe(200);
+    expect(consulta.body.ambiente.audios).toEqual([]);
   });
 
   it("valida o ID público e retorna 404 para UUID inexistente", async () => {

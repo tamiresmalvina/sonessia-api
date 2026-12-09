@@ -27,6 +27,9 @@ export const schemaCriarCategoria = z
     tipo: z.enum(["AUDIO", "AMBIENTE"], {
       message: "O tipo deve ser AUDIO ou AMBIENTE.",
     }),
+    ativa: z.boolean({
+      message: "O status ativa deve ser booleano.",
+    }).optional().default(false),
   })
   .strict();
 

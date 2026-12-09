@@ -119,6 +119,7 @@ function dtoAudio(audio: {
   licenca: string | null;
   autor: string | null;
   creditos: string | null;
+  publicado: boolean;
 }) {
   const nomeCategoria =
     typeof audio.categoria === "object" && audio.categoria !== null
@@ -138,6 +139,7 @@ function dtoAudio(audio: {
     licenca: audio.licenca,
     autor: audio.autor,
     creditos: audio.creditos,
+    publicado: audio.publicado,
   };
 }
 
@@ -241,6 +243,7 @@ export async function criarAudio(
         licenca: metadados.licenca ?? null,
         autor: metadados.autor ?? null,
         creditos: metadados.creditos ?? null,
+        publicado: metadados.publicado,
         arquivo: remoto.arquivo,
         arquivoPublicId: remoto.publicId,
         idUsuario,
@@ -256,16 +259,31 @@ export async function criarAudio(
   }
 }
 
-export async function listarAudios() {
+export async function listarAudios(apenasPublicados = true) {
   const audios = await prisma.audio.findMany({
+    ...(apenasPublicados ? { where: { publicado: true } } : {}),
     include: { categoria: true },
     orderBy: { titulo: "asc" },
   });
   return audios.map(dtoAudio);
 }
 
-export async function obterAudio(idAudio: string) {
-  return dtoAudio(await obterAudioExistente(idAudio));
+export async function obterAudio(idAudio: string, apenasPublicados = true) {
+  const audio = await obterAudioExistente(idAudio);
+  if (apenasPublicados && !audio.publicado) {
+    throw new AppError(404, "AUDIO_NAO_ENCONTRADO", "Áudio não encontrado.");
+  }
+  return dtoAudio(audio);
+}
+
+export async function alterarPublicacaoAudio(idAudio: string, publicado: boolean) {
+  const audioExistente = await obterAudioExistente(idAudio);
+  const audio = await prisma.audio.update({
+    where: { idAudio: audioExistente.idAudio },
+    data: { publicado },
+    include: { categoria: true },
+  });
+  return dtoAudio(audio);
 }
 
 export async function atualizarAudio(idAudio: string, dados: unknown) {

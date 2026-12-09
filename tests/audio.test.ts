@@ -83,25 +83,27 @@ describe("CRUD administrativo de áudios", () => {
     }));
   }
 
-  async function enviarCriacao(tokenAcesso: string) {
+  async function enviarCriacao(tokenAcesso: string, publicado?: boolean) {
     let cat = await prisma.categoria.findFirst({ where: { tipo: "AUDIO" } });
     if (!cat) {
       cat = await prisma.categoria.create({
         data: { nome: "Natureza", tipo: "AUDIO", ativa: true },
       });
     }
+    const metadados: Record<string, unknown> = {
+      idCategoria: cat.idCategoria,
+      titulo: "Chuva da tarde",
+      tituloOriginal: "Afternoon rain",
+      fonte: "https://example.com/audio",
+      licenca: "CC0",
+      autor: "SignatureSoundsOrg",
+      creditos: "Slow_Memory_80BPM by SignatureSoundsOrg — Freesound",
+    };
+    if (publicado !== undefined) metadados.publicado = publicado;
     return request(app)
       .post("/audios")
       .set("Authorization", `Bearer ${tokenAcesso}`)
-      .field("metadados", JSON.stringify({
-        idCategoria: cat.idCategoria,
-        titulo: "Chuva da tarde",
-        tituloOriginal: "Afternoon rain",
-        fonte: "https://example.com/audio",
-        licenca: "CC0",
-        autor: "SignatureSoundsOrg",
-        creditos: "Slow_Memory_80BPM by SignatureSoundsOrg — Freesound",
-      }))
+      .field("metadados", JSON.stringify(metadados))
       .attach("arquivo", arquivoMp3(), { filename: "chuva.mp3", contentType: "audio/mpeg" });
   }
 
@@ -152,7 +154,7 @@ describe("CRUD administrativo de áudios", () => {
     const admin = await criarUsuario(Perfil.ADMIN);
     configurarUpload();
     configurarRemocao();
-    const criacao = await enviarCriacao(token(admin));
+    const criacao = await enviarCriacao(token(admin), true);
 
     expect(criacao.status).toBe(201);
     expect(criacao.body.audio).not.toHaveProperty("idUsuario");
@@ -172,12 +174,14 @@ describe("CRUD administrativo de áudios", () => {
       "icone",
       "idAudio",
       "licenca",
+      "publicado",
       "titulo",
       "tituloOriginal",
     ]);
     expect(listagem.body.audios[0]).not.toHaveProperty("arquivoPublicId");
     expect(listagem.body.audios[0]).not.toHaveProperty("idUsuario");
     expect(listagem.body.audios[0].icone).toBeNull();
+    expect(listagem.body.audios[0].publicado).toBe(true);
     expect(listagem.body.audios[0].arquivo).toMatch(/^https:\/\//);
 
     const consulta = await request(app).get(`/audios/${idAudio}`);
@@ -253,6 +257,57 @@ describe("CRUD administrativo de áudios", () => {
     expect(await prisma.audio.count({ where: { idAudio } })).toBe(0);
   });
 
+  it("usa false como publicação padrão e aceita true ou false no cadastro", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    configurarUpload();
+    const padrao = await enviarCriacao(token(admin));
+    const publicado = await enviarCriacao(token(admin), true);
+    const rascunho = await enviarCriacao(token(admin), false);
+
+    expect(padrao.status).toBe(201);
+    expect(padrao.body.audio.publicado).toBe(false);
+    expect(publicado.body.audio.publicado).toBe(true);
+    expect(rascunho.body.audio.publicado).toBe(false);
+  });
+
+  it("permite ao ADMIN publicar e despublicar, preservando catálogo público e administrativo", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    const comum = await criarUsuario(Perfil.COMUM);
+    configurarUpload();
+    const criacao = await enviarCriacao(token(admin));
+    const idAudio = criacao.body.audio.idAudio as string;
+
+    const listaPublicaInicial = await request(app).get("/audios");
+    const listaAdminInicial = await request(app).get("/audios").set("Authorization", `Bearer ${token(admin)}`);
+    expect(listaPublicaInicial.body.audios).toEqual([]);
+    expect(listaAdminInicial.body.audios).toEqual([expect.objectContaining({ idAudio, publicado: false })]);
+    expect((await request(app).get(`/audios/${idAudio}`)).status).toBe(404);
+
+    const proibido = await request(app)
+      .patch(`/audios/${idAudio}/publicacao`)
+      .set("Authorization", `Bearer ${token(comum)}`)
+      .send({ publicado: true });
+    expect(proibido.status).toBe(403);
+
+    const publicar = await request(app)
+      .patch(`/audios/${idAudio}/publicacao`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ publicado: true });
+    expect(publicar.status).toBe(200);
+    expect(publicar.body.audio.publicado).toBe(true);
+    expect((await request(app).get("/audios")).body.audios).toHaveLength(1);
+
+    const despublicar = await request(app)
+      .patch(`/audios/${idAudio}/publicacao`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ publicado: false });
+    expect(despublicar.status).toBe(200);
+    expect(despublicar.body.audio.publicado).toBe(false);
+    expect((await request(app).get("/audios")).body.audios).toEqual([]);
+    expect((await request(app).get("/audios").set("Authorization", `Bearer ${token(admin)}`)).body.audios)
+      .toEqual([expect.objectContaining({ idAudio, publicado: false })]);
+  });
+
   it("exclui áudio associado e mantém o ambiente salvo com composição vazia", async () => {
     const admin = await criarUsuario(Perfil.ADMIN);
     configurarUpload();
@@ -314,6 +369,7 @@ describe("CRUD administrativo de áudios", () => {
       .field("metadados", JSON.stringify({
         categoria: "NATUREZA",
         titulo: "Vento",
+        publicado: true,
         tituloOriginal: "Wind",
         fonte: "https://example.com/audio",
         licenca: "CC0",

@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/app.error.js";
 import * as servicoAudio from "../services/audio.service.js";
+import { Perfil } from "../../generated/prisma/enums.js";
+import { schemaPublicacaoAudio } from "../schemas/audio.schema.js";
 
 function idUsuario(req: Request): string {
   if (!req.usuario) throw new AppError(401, "NAO_AUTENTICADO", "Usuário não autenticado.");
@@ -23,13 +25,26 @@ export async function criarAudio(req: Request, res: Response, next: NextFunction
 
 export async function listarAudios(req: Request, res: Response, next: NextFunction) {
   try {
-    res.status(200).json({ audios: await servicoAudio.listarAudios() });
+    const administrativo = req.usuario?.perfil === Perfil.ADMIN;
+    res.status(200).json({ audios: await servicoAudio.listarAudios(!administrativo) });
   } catch (erro) { next(erro); }
 }
 
 export async function obterAudio(req: Request, res: Response, next: NextFunction) {
   try {
-    res.status(200).json({ audio: await servicoAudio.obterAudio(idAudio(req)) });
+    const administrativo = req.usuario?.perfil === Perfil.ADMIN;
+    res.status(200).json({ audio: await servicoAudio.obterAudio(idAudio(req), !administrativo) });
+  } catch (erro) { next(erro); }
+}
+
+export async function alterarPublicacaoAudio(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { publicado } = schemaPublicacaoAudio.parse(req.body);
+    const audio = await servicoAudio.alterarPublicacaoAudio(idAudio(req), publicado);
+    res.status(200).json({
+      mensagem: audio.publicado ? "Áudio publicado com sucesso." : "Áudio despublicado com sucesso.",
+      audio,
+    });
   } catch (erro) { next(erro); }
 }
 

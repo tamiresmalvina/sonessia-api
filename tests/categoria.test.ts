@@ -188,6 +188,69 @@ describe("CRUD administrativo de categorias", () => {
     expect(inativasComum.status).toBe(403);
   });
 
+  it("cria categorias inativas por padrão e respeita ativa explícita no cadastro", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    const semEstado = await request(app)
+      .post("/categorias")
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ nome: nomeUnico("padrao_inativo"), tipo: "AUDIO" });
+    const inativa = await request(app)
+      .post("/categorias")
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ nome: nomeUnico("explicitamente_inativa"), tipo: "AUDIO", ativa: false });
+    const ativa = await request(app)
+      .post("/categorias")
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ nome: nomeUnico("imediatamente_ativa"), tipo: "AUDIO", ativa: true });
+
+    expect(semEstado.status).toBe(201);
+    expect(semEstado.body.categoria.ativa).toBe(false);
+    expect(inativa.status).toBe(201);
+    expect(inativa.body.categoria.ativa).toBe(false);
+    expect(ativa.status).toBe(201);
+    expect(ativa.body.categoria.ativa).toBe(true);
+  });
+
+  it("publica e despublica categorias mantendo inativas fora do catálogo público e disponíveis à administração", async () => {
+    const admin = await criarUsuario(Perfil.ADMIN);
+    const nome = nomeUnico("alternancia_publicacao");
+    const criacao = await request(app)
+      .post("/categorias")
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ nome, tipo: "AUDIO", ativa: false });
+    const idCategoria = criacao.body.categoria.idCategoria as string;
+
+    const listaPublicaInativa = await request(app).get("/categorias?tipo=AUDIO");
+    const listaAdminInativa = await request(app)
+      .get("/categorias?tipo=AUDIO&incluirInativas=true")
+      .set("Authorization", `Bearer ${token(admin)}`);
+    expect(listaPublicaInativa.body.categorias.map((categoria: { idCategoria: string }) => categoria.idCategoria))
+      .not.toContain(idCategoria);
+    expect(listaAdminInativa.body.categorias).toContainEqual(expect.objectContaining({ idCategoria, ativa: false }));
+
+    const publicar = await request(app)
+      .patch(`/categorias/${idCategoria}`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ ativa: true });
+    expect(publicar.status).toBe(200);
+    expect(publicar.body.categoria.ativa).toBe(true);
+    expect((await request(app).get("/categorias?tipo=AUDIO")).body.categorias)
+      .toContainEqual(expect.objectContaining({ idCategoria, ativa: true }));
+
+    const despublicar = await request(app)
+      .patch(`/categorias/${idCategoria}`)
+      .set("Authorization", `Bearer ${token(admin)}`)
+      .send({ ativa: false });
+    expect(despublicar.status).toBe(200);
+    expect(despublicar.body.categoria.ativa).toBe(false);
+    expect((await request(app).get("/categorias?tipo=AUDIO")).body.categorias.map((categoria: { idCategoria: string }) => categoria.idCategoria))
+      .not.toContain(idCategoria);
+    expect((await request(app)
+      .get("/categorias?tipo=AUDIO&incluirInativas=true")
+      .set("Authorization", `Bearer ${token(admin)}`)).body.categorias)
+      .toContainEqual(expect.objectContaining({ idCategoria, ativa: false }));
+  });
+
   it("rejeita duplicidade por caixa e espaços no cadastro e na edição", async () => {
     const admin = await criarUsuario(Perfil.ADMIN);
     const nome = nomeUnico("duplicada");

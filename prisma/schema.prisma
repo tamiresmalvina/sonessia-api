@@ -28,7 +28,7 @@ model Categoria {
   idCategoria     String        @id @default(uuid()) @db.Uuid
   nome            String
   tipo            TipoCategoria
-  ativa           Boolean       @default(true)
+  ativa           Boolean       @default(false)
   dataCriacao     DateTime      @default(now())
   dataAtualizacao DateTime      @default(now()) @updatedAt
 
@@ -187,6 +187,7 @@ model Audio {
   licenca         String?
   autor           String?
   creditos        String?
+  publicado       Boolean  @default(false)
 
   usuario   Usuario   @relation(fields: [idUsuario], references: [id])
   categoria Categoria @relation(fields: [idCategoria], references: [idCategoria])

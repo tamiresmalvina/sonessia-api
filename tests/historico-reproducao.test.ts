@@ -84,7 +84,7 @@ describe("Histórico de reprodução de ambientes", () => {
     if (opcoes.audio) {
       let categoria = await prisma.categoria.findFirst({ where: { tipo: "AUDIO" } });
       if (!categoria) {
-        categoria = await prisma.categoria.create({ data: { nome: `Áudio ${randomUUID()}`, tipo: "AUDIO" } });
+        categoria = await prisma.categoria.create({ data: { nome: `Áudio ${randomUUID()}`, tipo: "AUDIO", ativa: true } });
       }
       const audio = await prisma.audio.create({
         data: {

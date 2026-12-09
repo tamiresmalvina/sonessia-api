@@ -58,7 +58,12 @@ const metadadosBase = {
   licenca: textoOpcional(255),
   autor: textoOpcional(255),
   creditos: textoOpcional(1000),
+  publicado: z.boolean().optional().default(false),
 };
+
+export const schemaPublicacaoAudio = z.object({
+  publicado: z.boolean({ message: "O campo publicado deve ser um booleano." }),
+}).strict();
 
 export const schemaCriarAudio = z.object(metadadosBase).strict()
   .refine((dados) => dados.idCategoria !== undefined || dados.categoria !== undefined, {

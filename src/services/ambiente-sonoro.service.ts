@@ -82,6 +82,7 @@ export interface AmbienteBanco {
   autorImagem: string | null;
   fonteImagem: string | null;
   licencaImagem: string | null;
+  licencaImagemPersonalizada: string | null;
   dataCriacao: Date;
   audios: ItemComposicaoBanco[];
   colecoes?: ColecaoAssocBanco[];
@@ -136,6 +137,9 @@ export function dtoAmbiente(ambiente: AmbienteBanco) {
     autorImagem: ambiente.autorImagem,
     fonteImagem: ambiente.fonteImagem,
     licencaImagem: ambiente.licencaImagem,
+    ...(ambiente.origem === ORIGEM_PRECONFIGURADO
+      ? { licencaImagemPersonalizada: ambiente.licencaImagemPersonalizada }
+      : {}),
     dataCriacao: ambiente.dataCriacao,
     audios: ambiente.audios.map(dtoComposicaoAudio),
     ...(ambiente.colecoes
@@ -574,6 +578,10 @@ export async function criarAmbientePreConfigurado(
           autorImagem: dados.autorImagem ?? null,
           fonteImagem: dados.fonteImagem ?? null,
           licencaImagem: dados.licencaImagem ?? null,
+          licencaImagemPersonalizada:
+            dados.licencaImagem === "Outra"
+              ? dados.licencaImagemPersonalizada ?? null
+              : null,
         },
       });
 
@@ -737,6 +745,17 @@ export async function atualizarAmbientePreConfigurado(
       if (dados.autorImagem !== undefined) alteracao.autorImagem = dados.autorImagem;
       if (dados.fonteImagem !== undefined) alteracao.fonteImagem = dados.fonteImagem;
       if (dados.licencaImagem !== undefined) alteracao.licencaImagem = dados.licencaImagem;
+      const licencaImagemFinal =
+        dados.licencaImagem !== undefined
+          ? dados.licencaImagem
+          : ambienteExistente.licencaImagem;
+      if (licencaImagemFinal !== "Outra") {
+        alteracao.licencaImagemPersonalizada = null;
+      } else if (dados.licencaImagemPersonalizada !== undefined) {
+        alteracao.licencaImagemPersonalizada = dados.licencaImagemPersonalizada;
+      } else if (dados.licencaImagem === "Outra" && ambienteExistente.licencaImagem !== "Outra") {
+        alteracao.licencaImagemPersonalizada = null;
+      }
 
       if (Object.keys(alteracao).length > 0) {
         await tx.ambienteSonoro.update({

@@ -99,6 +99,7 @@ export const schemaCriarAmbientePreConfigurado = z
     autorImagem: textoOpcional(255),
     fonteImagem: fonteImagemOpcional,
     licencaImagem: licencaImagemOpcional,
+    licencaImagemPersonalizada: textoOpcional(255),
     audios: z
       .array(itemComposicaoAudioSchema)
       .min(1, "O ambiente deve conter ao menos um áudio.")
@@ -127,6 +128,7 @@ export const schemaAtualizarAmbientePreConfigurado = z
     autorImagem: textoOpcional(255),
     fonteImagem: fonteImagemOpcional,
     licencaImagem: licencaImagemOpcional,
+    licencaImagemPersonalizada: textoOpcional(255),
     audios: z
       .array(itemComposicaoAudioSchema)
       .min(1, "O ambiente deve conter ao menos um áudio.")

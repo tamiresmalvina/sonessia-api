@@ -850,7 +850,12 @@ describe("Ambientes sonoros pré-configurados e catálogo público (US02 e US08)
         .set("Authorization", `Bearer ${token(admin)}`)
         .send({ ...base, nome: "Capa sem créditos" });
       expect(semCreditos.status).toBe(201);
-      expect(semCreditos.body.ambiente).toMatchObject({ autorImagem: null, fonteImagem: null, licencaImagem: null });
+      expect(semCreditos.body.ambiente).toMatchObject({
+        autorImagem: null,
+        fonteImagem: null,
+        licencaImagem: null,
+        licencaImagemPersonalizada: null,
+      });
       expect(semCreditos.body.ambiente).not.toHaveProperty("tituloOriginalImagem");
 
       const completo = await request(app)
@@ -879,6 +884,108 @@ describe("Ambientes sonoros pré-configurados e catálogo público (US02 e US08)
       expect(atualizacao.body.ambiente.fonteImagem).toBe("https://example.com/outra-pagina");
       expect(atualizacao.body.ambiente.licencaImagem).toBe("Outra");
       expect(atualizacao.body.ambiente).not.toHaveProperty("tituloOriginalImagem");
+    });
+
+    it("persiste, retorna, atualiza e limpa a licença personalizada conforme a opção selecionada", async () => {
+      const admin = await criarUsuario(Perfil.ADMIN);
+      const audio = await criarAudio(admin.id, "Áudio licença personalizada capa");
+      const criado = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({
+          nome: "Capa com licença personalizada",
+          idCategoria: await idCategoriaAmbiente("Relaxamento"),
+          publicado: true,
+          audios: [{ idAudio: audio.idAudio, volume: 50 }],
+          licencaImagem: "Outra",
+          licencaImagemPersonalizada: "Licença proprietária da fotografia",
+        });
+      expect(criado.status).toBe(201);
+      expect(criado.body.ambiente).toMatchObject({
+        licencaImagem: "Outra",
+        licencaImagemPersonalizada: "Licença proprietária da fotografia",
+      });
+
+      const idAmbienteSonoro = criado.body.ambiente.idAmbienteSonoro;
+      const detalhes = await request(app)
+        .get(`/ambientes-sonoros/pre-configurados/${idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`);
+      expect(detalhes.status).toBe(200);
+      expect(detalhes.body.ambiente.licencaImagemPersonalizada).toBe(
+        "Licença proprietária da fotografia",
+      );
+
+      const consultaPublica = await request(app)
+        .get(`/ambientes-sonoros/publicos/${idAmbienteSonoro}`);
+      expect(consultaPublica.status).toBe(200);
+      expect(consultaPublica.body.ambiente.licencaImagemPersonalizada).toBe(
+        "Licença proprietária da fotografia",
+      );
+
+      const listagemPublica = await request(app).get("/ambientes-sonoros/publicos");
+      expect(listagemPublica.body.ambientes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            idAmbienteSonoro,
+            licencaImagemPersonalizada: "Licença proprietária da fotografia",
+          }),
+        ]),
+      );
+
+      const editado = await request(app)
+        .patch(`/ambientes-sonoros/pre-configurados/${idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ licencaImagemPersonalizada: "Licença atualizada da capa" });
+      expect(editado.status).toBe(200);
+      expect(editado.body.ambiente).toMatchObject({
+        licencaImagem: "Outra",
+        licencaImagemPersonalizada: "Licença atualizada da capa",
+      });
+
+      const parcial = await request(app)
+        .patch(`/ambientes-sonoros/pre-configurados/${idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ descricao: "Atualização parcial preserva a licença" });
+      expect(parcial.body.ambiente.licencaImagemPersonalizada).toBe(
+        "Licença atualizada da capa",
+      );
+
+      const predefinida = await request(app)
+        .patch(`/ambientes-sonoros/pre-configurados/${idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ licencaImagem: "CC0 1.0" });
+      expect(predefinida.status).toBe(200);
+      expect(predefinida.body.ambiente).toMatchObject({
+        licencaImagem: "CC0 1.0",
+        licencaImagemPersonalizada: null,
+      });
+
+      const removida = await request(app)
+        .patch(`/ambientes-sonoros/pre-configurados/${idAmbienteSonoro}`)
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({ licencaImagem: null });
+      expect(removida.status).toBe(200);
+      expect(removida.body.ambiente).toMatchObject({
+        licencaImagem: null,
+        licencaImagemPersonalizada: null,
+      });
+    });
+
+    it("ignora uma descrição personalizada quando a licença escolhida é predefinida", async () => {
+      const admin = await criarUsuario(Perfil.ADMIN);
+      const audio = await criarAudio(admin.id, "Áudio licença predefinida capa");
+      const criado = await request(app)
+        .post("/ambientes-sonoros/pre-configurados")
+        .set("Authorization", `Bearer ${token(admin)}`)
+        .send({
+          nome: "Capa com licença predefinida",
+          idCategoria: await idCategoriaAmbiente("Relaxamento"),
+          audios: [{ idAudio: audio.idAudio, volume: 50 }],
+          licencaImagem: "CC0 1.0",
+          licencaImagemPersonalizada: "Não deve ser persistida",
+        });
+      expect(criado.status).toBe(201);
+      expect(criado.body.ambiente.licencaImagemPersonalizada).toBeNull();
     });
 
     it("rejeita licenças fora das opções e fontes que não sejam URLs HTTP(S)", async () => {
